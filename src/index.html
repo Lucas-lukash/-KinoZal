@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Media Catalog</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="logo">КиноЗал</div>
+      <nav class="nav-links">
+        <button id="sync-btn" class="btn">Обновить каталог</button>
+      </nav>
+    </header>
+
+    <main>
+      <div class="controls">
+        <input
+          id="search-input"
+          class="search-input"
+          type="text"
+          placeholder="Поиск по названию или году..."
+        />
+        <div id="channel-filters" class="filters"></div>
+      </div>
+      <div id="status" class="status"></div>
+      <div id="grid" class="grid"></div>
+    </main>
+
+    <!-- Модальный плеер -->
+    <div id="player-modal" class="modal hidden">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 id="player-title"></h2>
+          <button id="close-btn" class="btn">Назад (Esc)</button>
+        </div>
+        <div class="player-wrap">
+          <div id="player-container"></div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <script src="api.js"></script>
+    <script src="navigation.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
