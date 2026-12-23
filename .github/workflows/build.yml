@@ -53,5 +53,5 @@ jobs:
           tagName: app-v__VERSION__
           releaseName: "Media Catalog v__VERSION__"
           releaseBody: "Автоматическая сборка под Windows"
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
