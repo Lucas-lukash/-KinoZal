@@ -300,3 +300,4 @@ document.addEventListener("keydown", (e) => {
 });
 
 loadCatalog();
+

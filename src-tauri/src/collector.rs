@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,15 +43,45 @@ fn is_garbage(title: &str) -> bool {
     STOP_WORDS.iter().any(|w| lower.contains(w))
 }
 
-pub fn fetch_channel_movies(channel_url: &str, channel_name: &str, limit: usize) -> Result<Vec<Movie>, String> {
-    let output = Command::new(resolve_yt_dlp_path())
-        .args([
-            "--flat-playlist",
-            "--dump-json",
-            "--playlist-end",
-            &limit.to_string(),
-            channel_url,
-        ])
+fn resolve_yt_dlp_path() -> PathBuf {
+    let binary_name = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
+
+    // Сначала ищем встроенный sidecar рядом с самим приложением
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(dir) = exe_path.parent() {
+            let candidate = dir.join(binary_name);
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+
+    // Если не нашли (например, локальный запуск tauri dev на Linux) — берём из системы
+    PathBuf::from(binary_name)
+}
+
+pub fn fetch_channel_movies(
+    channel_url: &str,
+    channel_name: &str,
+    limit: Option<usize>,
+) -> Result<Vec<Movie>, String> {
+    let mut cmd = Command::new(resolve_yt_dlp_path());
+    cmd.args(["--flat-playlist", "--dump-json"]);
+
+    if let Some(n) = limit {
+        cmd.args(["--playlist-end", &n.to_string()]);
+    }
+
+    cmd.arg(channel_url);
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let output = cmd
         .output()
         .map_err(|e| format!("Не удалось запустить yt-dlp: {e}"))?;
 
@@ -102,15 +133,41 @@ pub fn build_catalog(output_path: &Path) -> Result<Vec<Movie>, String> {
     let channels = [
         ("https://www.youtube.com/@MosfilmRuOfficial/videos", "Мосфильм"),
         ("https://www.youtube.com/@STVFilm/videos", "Кинокомпания СТВ"),
+        ("https://www.youtube.com/@%D0%92%D0%BA%D0%BB%D1%8E%D1%87%D0%B0%D0%B9_%D0%9A%D0%B8%D0%BD%D0%BE/videos", "ВКЛЮЧАЙ КИНО"),
+        ("https://www.youtube.com/@gorkyfilmstudio/videos", "Киностудия Горького"),
+        ("https://www.youtube.com/@OdesaFilmStudio/videos", "Odesa Film Studio"),
     ];
 
-    let mut all_movies = Vec::new();
+    // Читаем уже существующий каталог, если он есть
+    let mut existing_movies: Vec<Movie> = if output_path.exists() {
+        let content = fs::read_to_string(output_path).unwrap_or_default();
+        serde_json::from_str(&content).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
+    let mut seen_ids: HashSet<String> = existing_movies
+        .iter()
+        .map(|m| m.video_id.clone())
+        .collect();
+
+    // Первый сбор — без лимита; последующие — только последние 50 видео с канала
+    let is_initial = existing_movies.is_empty();
+    let limit = if is_initial { None } else { Some(50) };
+
+    let mut new_movies = Vec::new();
 
     for (url, name) in channels {
-        match fetch_channel_movies(url, name, 40) {
-            Ok(mut list) => {
-                println!("[collector] {name}: найдено {} фильмов", list.len());
-                all_movies.append(&mut list);
+        match fetch_channel_movies(url, name, limit) {
+            Ok(list) => {
+                let mut added = 0;
+                for movie in list {
+                    if seen_ids.insert(movie.video_id.clone()) {
+                        new_movies.push(movie);
+                        added += 1;
+                    }
+                }
+                println!("[collector] {name}: добавлено {added} новых фильмов");
             }
             Err(e) => {
                 eprintln!("[collector] Ошибка для {name}: {e}");
@@ -118,31 +175,16 @@ pub fn build_catalog(output_path: &Path) -> Result<Vec<Movie>, String> {
         }
     }
 
+    // Новинки кладём в начало списка, старую базу сохраняем целиком
+    new_movies.append(&mut existing_movies);
+
     if let Some(parent) = output_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать папку: {e}"))?;
     }
 
-    let json = serde_json::to_string_pretty(&all_movies)
+    let json = serde_json::to_string_pretty(&new_movies)
         .map_err(|e| format!("Ошибка сериализации JSON: {e}"))?;
     fs::write(output_path, json).map_err(|e| format!("Не удалось записать movies.json: {e}"))?;
 
-    Ok(all_movies)
-}
-use std::path::PathBuf;
-
-fn resolve_yt_dlp_path() -> PathBuf {
-    let binary_name = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
-
-    // Сначала ищем встроенный sidecar рядом с самим приложением
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(dir) = exe_path.parent() {
-            let candidate = dir.join(binary_name);
-            if candidate.exists() {
-                return candidate;
-            }
-        }
-    }
-
-    // Если не нашли (например, локальный запуск tauri dev на Fedora) — берём из системы
-    PathBuf::from(binary_name)
+    Ok(new_movies)
 }

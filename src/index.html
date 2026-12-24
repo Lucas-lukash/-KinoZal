@@ -7,6 +7,20 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <body>
+    <header id="window-topbar" class="window-topbar hidden">
+      <div class="topbar-left" data-tauri-drag-region>
+        <!-- Сюда потом подставишь свой <img> логотип -->
+        <div class="topbar-logo" data-tauri-drag-region>🎬</div>
+        <span class="topbar-title" data-tauri-drag-region>КиноЗал</span>
+      </div>
+      <div class="topbar-controls">
+        <button id="win-minimize" class="win-btn" title="Свернуть" tabindex="-1">&#8211;</button>
+        <button id="win-fullscreen" class="win-btn" title="Полный экран / Окно" tabindex="-1">&#9633;</button>
+        <button id="win-close" class="win-btn win-close" title="Закрыть" tabindex="-1">&#10005;</button>
+      </div>
+    </header>
+
     <header class="topbar">
       <div class="logo">КиноЗал</div>
       <nav class="nav-links">
@@ -45,5 +59,6 @@
     <script src="api.js"></script>
     <script src="navigation.js"></script>
     <script src="app.js"></script>
+    <script src="window-bar.js"></script>
   </body>
 </html>
